@@ -13,6 +13,7 @@ import { getSelectedPrinter } from "../config/printer-config";
 import { getBrandSettings } from "../config/brand-cache";
 import { listPrinters } from "./discovery";
 import { PrinterServiceError } from "./errors";
+import { computeKitchenSummary } from "./kitchen-summary";
 
 const execAsync = promisify(exec);
 
@@ -427,99 +428,8 @@ export async function printOrderWithThermal(
     printer.bold(false);
     printer.newLine();
 
-    // Contar medallones
-    let totalMeat = 0;
-    let totalVeggieMeat = 0;
-    // Contar papas de burgers (friesQuantity en customizations)
-    let totalFries = 0;
-    // Contar extras (papas grandes, bebidas, etc.) con un mapa
-    const extrasSummary: Record<string, number> = {};
-    // Contar bebidas de combos
-    const drinksSummary: Record<string, number> = {};
-
-    for (const item of order.items) {
-      if (item.customizations) {
-        try {
-          const customData = JSON.parse(item.customizations);
-
-          if (Array.isArray(customData)) {
-            customData.forEach((slot: any) => {
-              slot.burgers?.forEach((burger: any) => {
-                const meatQty = (burger.meatCount ?? 1) * (burger.quantity ?? 1) * item.quantity;
-                if (burger.isVeggie) {
-                  totalVeggieMeat += meatQty;
-                } else {
-                  totalMeat += meatQty;
-                }
-
-                if (burger.friesQuantity !== undefined) {
-                  totalFries += burger.friesQuantity * (burger.quantity ?? 1) * item.quantity;
-                }
-
-                // Extras propios de la burger (ej: papas grandes agregadas a una burger del combo)
-                burger.extras?.forEach((extra: any) => {
-                  const key = extra.name;
-                  const qty = (extra.quantity ?? 1) * (burger.quantity ?? 1) * item.quantity;
-                  extrasSummary[key] = (extrasSummary[key] ?? 0) + qty;
-                });
-              });
-
-              // Bebidas y sides del combo (bebidas van a drinksSummary, todo lo demás a extrasSummary)
-              const slotSelectedExtras = slot.selectedExtras ?? (slot.selectedExtra ? [slot.selectedExtra] : []);
-              slotSelectedExtras.forEach((selected: any) => {
-                if (slot.slotType === "drink") {
-                  drinksSummary[selected.name] = (drinksSummary[selected.name] ?? 0) + item.quantity;
-                } else {
-                  extrasSummary[selected.name] = (extrasSummary[selected.name] ?? 0) + item.quantity;
-                }
-              });
-            });
-          } else {
-            const meatQty = (customData.meatCount ?? 1) * item.quantity;
-            if (customData.isVeggie) {
-              totalVeggieMeat += meatQty;
-            } else {
-              totalMeat += meatQty;
-            }
-
-            if (customData.friesQuantity !== undefined) {
-              const hasSpecialFries = item.extras.some(e =>
-                e.extra_name.toLowerCase().includes("papas")
-              );
-              if (!hasSpecialFries) {
-                totalFries += customData.friesQuantity * item.quantity;
-              }
-            }
-          }
-        } catch {}
-      } else if (item.burger_id && !item.combo_id) {
-        // Burger sin customizations: asumir regular
-        totalMeat += item.quantity;
-      }
-
-      // 🟢 Detectar acompañamientos standalone (tienen extra_id)
-      if (item.extra_id) {
-        const key = item.burger_name;
-        extrasSummary[key] = (extrasSummary[key] ?? 0) + item.quantity;
-
-        // Papas sueltas (ej: "Papas fritas chicas"/"grandes") también suman
-        // al total "Papas" de arriba -- antes solo contaba lo que venía
-        // incluido con una hamburguesa (friesQuantity). Quedan afuera las
-        // variantes "con algo" (con cheddar, con bacon): son un producto
-        // distinto que necesita preparación aparte, no una papa simple, y
-        // siguen apareciendo solo en su propia línea de extrasSummary abajo.
-        const isPlainFries = /papas/i.test(key) && !/\bcon\b/i.test(key);
-        if (isPlainFries) {
-          totalFries += item.quantity;
-        }
-      }
-
-      // Extras dentro de hamburguesas - todos al resumen
-      for (const extra of item.extras) {
-        const key = extra.extra_name;
-        extrasSummary[key] = (extrasSummary[key] ?? 0) + extra.quantity;
-      }
-    }
+    const { totalMeat, totalVeggieMeat, totalFries, extrasSummary, drinksSummary } =
+      computeKitchenSummary(order.items);
 
     if (totalMeat > 0) {
       printer.setTextSize(0, 1);

@@ -8,6 +8,7 @@ import {
   translateDeliveryType,
   translatePaymentMethod,
 } from "../utils/translate";
+import { formatDiscountLabel } from "./discount-label";
 
 const LINE_WIDTH = 42;
 const BOLD_ON = "\x1B\x45\x01";
@@ -290,10 +291,11 @@ export function formatOrder(order: OrderWithItems): string {
     text +=
       formatLine("Subtotal", formatCurrency(subtotalBeforeDiscount)) + "\n";
 
-    const discountLabel =
-      order.discount_type === "percentage"
-        ? `Descuento (${order.discount_value}%)`
-        : "Descuento";
+    const discountLabel = formatDiscountLabel(order, {
+      prefix: "Descuento",
+      plainLabel: "Descuento",
+      formatAmount: formatCurrency,
+    });
 
     text +=
       formatLine(discountLabel, `-${formatCurrency(order.discount_amount)}`) +

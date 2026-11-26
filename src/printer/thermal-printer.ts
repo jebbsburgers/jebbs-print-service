@@ -14,6 +14,7 @@ import { getBrandSettings } from "../config/brand-cache";
 import { listPrinters } from "./discovery";
 import { PrinterServiceError } from "./errors";
 import { computeKitchenSummary } from "./kitchen-summary";
+import { formatDiscountLabel } from "./discount-label";
 
 const execAsync = promisify(exec);
 
@@ -371,10 +372,11 @@ export async function printOrderWithThermal(
         },
       ]);
 
-      const discountLabel =
-        order.discount_type === "percentage"
-          ? `Desc (${order.discount_value}%)`
-          : "Descuento";
+      const discountLabel = formatDiscountLabel(order, {
+        prefix: "Desc",
+        plainLabel: "Descuento",
+        formatAmount: (amount) => `$${amount.toLocaleString("es-AR")}`,
+      });
 
       printer.tableCustom([
         { text: discountLabel, align: "LEFT", width: 0.5 },

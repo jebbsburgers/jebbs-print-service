@@ -21,6 +21,10 @@ export interface Order {
   discount_type: "amount" | "percentage" | "none";
   discount_value: number;
   discount_amount: number;
+  // Combined discount parts (dashboard migration 024). Optional/nullable so
+  // rows from before the migration still type-check.
+  discount_percentage?: number | null;
+  discount_fixed?: number | null;
 
   total_amount: number;
   notes: string | null;
